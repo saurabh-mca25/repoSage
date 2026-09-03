@@ -3,10 +3,10 @@
 Chat with any public GitHub repo + Insights Dashboard. Beginner-friendly RAG for Data Science portfolio.
 
 **Live Demo:** `https://your-render-url.onrender.com` (deploy via Render / HF Spaces)
-**Stack:** Python, Flask, LangChain, Gemini Embeddings (`gemini-embedding-001`), ChromaDB, OpenRouter (`google/gemini-2.0-flash-exp:free`), Bootstrap 5, Chart.js
+**Stack:** Python, Flask, LangChain, Gemini Embeddings (`gemini-embedding-2-preview` with fallback), ChromaDB, OpenRouter (free models `nvidia/nemotron-3-nano-omni:free` + fallbacks), Bootstrap 5, Chart.js
 
 ### Features (Unique & Standalone)
-- **Multi-file RAG:** Ingest any public repo (`.py`, `.md`, `.ipynb`, `.txt`) via zip download, chunk `1200/100`, cited answers `k=4`
+- **Multi-file RAG:** Ingest any public repo (`.py`, `.md`, `.ipynb`, `.txt`) via zip download, max 8 files, chunk `1500/100`, cited answers `k=4`
 - **Insights Dashboard:** Language pie chart, LOC, file table (func/class counts), TF-IDF top keywords
 - **README Auto-Summary:** 3-bullet LLM summary
 - **3 Chat Modes:** Ask Anything / Explain Code (beginner) / Generate Docs
