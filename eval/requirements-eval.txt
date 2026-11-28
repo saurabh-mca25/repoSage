@@ -1,0 +1,9 @@
+# Extra deps for the eval harness, on top of requirements.txt.
+# requirements.txt already provides: langchain-core, langchain-text-splitters,
+# tiktoken, rank-bm25, requests
+onnxruntime
+tokenizers
+huggingface_hub
+numpy
+# Optional: local ONNX cross-encoder reranker (no torch)
+fastembed

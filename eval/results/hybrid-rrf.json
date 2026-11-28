@@ -1,0 +1,30 @@
+{
+  "label": "hybrid-rrf",
+  "date": "2026-11-28",
+  "repo": "psf/requests",
+  "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+  "embedding_model": "Xenova/all-MiniLM-L6-v2",
+  "embedding_backend": "local ONNX (onnxruntime)",
+  "max_files": 50,
+  "chunk_size": 240,
+  "chunk_overlap": 30,
+  "chunk_unit": "tokens",
+  "chunks": 304,
+  "questions": 14,
+  "retriever": "hybrid",
+  "candidate_k": 20,
+  "rrf_k": 60,
+  "metrics": {
+    "recall@1": 0.6428571428571429,
+    "recall@2": 0.9285714285714286,
+    "recall@4": 0.9285714285714286,
+    "recall@6": 0.9285714285714286,
+    "recall@8": 0.9285714285714286
+  },
+  "notes": [
+    "BM25 + vector fused with Reciprocal Rank Fusion (k=60).",
+    "Improves recall@4 from 85.7% to 92.9% and recall@2 from 78.6% to 92.9%.",
+    "BM25 fixes exact-identifier questions (structures.py, compat.py, utils.py).",
+    "The one complete miss is still the urllib3 Response question (expected src/requests/models.py)."
+  ]
+}

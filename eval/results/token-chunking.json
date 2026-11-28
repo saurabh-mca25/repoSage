@@ -1,0 +1,29 @@
+{
+  "label": "token-chunking",
+  "date": "2026-11-28",
+  "repo": "psf/requests",
+  "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+  "embedding_model": "Xenova/all-MiniLM-L6-v2",
+  "embedding_backend": "local ONNX (onnxruntime)",
+  "max_files": 50,
+  "chunk_size": 240,
+  "chunk_overlap": 30,
+  "chunk_unit": "tokens",
+  "chunks": 304,
+  "questions": 14,
+  "retriever": "vector",
+  "candidate_k": 20,
+  "metrics": {
+    "recall@1": 0.5,
+    "recall@2": 0.7857142857142857,
+    "recall@4": 0.8571428571428571,
+    "recall@6": 0.9285714285714286,
+    "recall@8": 0.9285714285714286
+  },
+  "notes": [
+    "Token-aware chunking (240/30) replaces character chunking (1500/100).",
+    "Fixes MiniLM's 256-token truncation, but aggregate recall@4 is flat.",
+    "recall@1 drops from 64.3% to 50.0%; smaller chunks dilute the top result.",
+    "The one complete miss is still the urllib3 Response question (expected src/requests/models.py)."
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "label": "baseline",
+  "date": "2026-11-28",
+  "repo": "psf/requests",
+  "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+  "embedding_model": "Xenova/all-MiniLM-L6-v2",
+  "embedding_backend": "local ONNX (onnxruntime)",
+  "max_files": 50,
+  "chunk_size": 1500,
+  "chunk_overlap": 100,
+  "chunk_unit": "characters",
+  "chunks": 188,
+  "questions": 14,
+  "metrics": {
+    "recall@1": 0.6428571428571429,
+    "recall@2": 0.7857142857142857,
+    "recall@4": 0.8571428571428571,
+    "recall@6": 0.9285714285714286,
+    "recall@8": 0.9285714285714286
+  },
+  "notes": [
+    "Baseline uses character-count chunking (1500/100), not token-aware chunking.",
+    "MiniLM truncates at 256 tokens, so 1500-character code chunks exceed the model limit and are partially ignored.",
+    "The one complete miss is 'How does requests wrap a raw urllib3 response into its own Response object?' (expected src/requests/models.py, not in top 8).",
+    "This baseline measures the local ONNX/MiniLM retrieval path, not the live app's hosted embedding API."
+  ]
+}

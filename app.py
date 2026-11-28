@@ -9,7 +9,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.repo_loader import download_repo, load_repo_documents, parse_github_url
-from src.vectorstore import build_vectorstore, load_vectorstore, get_chain
+from src.vectorstore import (
+    answer_question,
+    build_hybrid_retriever,
+    build_vectorstore,
+    load_vectorstore,
+)
 from src.stats import compute_stats, summarize_readme
 
 app = Flask(__name__)
@@ -26,9 +31,8 @@ def get_sid():
 
 @app.route("/")
 def index():
-    sid = get_sid()
     repo = request.args.get("repo", "")
-    return render_template("index.html", repo=repo, sid=sid)
+    return render_template("index.html", repo=repo)
 
 @app.route("/ingest", methods=["POST"])
 def ingest():
@@ -78,7 +82,10 @@ def ingest():
     except Exception as e:
         shutil.rmtree(tmp_base, ignore_errors=True)
         traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+        msg = str(e)
+        if any(k in msg.lower() for k in ("429", "resource_exhausted", "rate limit", "quota")):
+            return jsonify({"error": "Too many requests right now (embedding quota reached). Please wait a minute and try reopening the repo."}), 429
+        return jsonify({"error": "Could not open this repository. Please try again."}), 500
 
 @app.route("/ask", methods=["POST"])
 def ask():
@@ -94,7 +101,13 @@ def ask():
         mode = "ask"
     try:
         persist_dir = SESSION_DB[sid]["persist_dir"]
+        stats = SESSION_DB[sid].get("stats")
         vectorstore = load_vectorstore(persist_dir)
+        # Retrieve once, then reuse the same context across model fallbacks.
+        # The old path ran retrieval twice (once for sources, once inside the
+        # chain), doubling embedding calls and risking source/answer drift.
+        retriever = build_hybrid_retriever(vectorstore, persist_dir)
+        source_docs = retriever.invoke(question)
         # fallback LLM models
         fallback_models = [
             "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
@@ -104,12 +117,15 @@ def ask():
         ]
         last_err = None
         response = None
-        source_docs = None
         for model_id in fallback_models:
             try:
-                chain, retriever = get_chain(vectorstore, mode=mode, model_id=model_id)
-                source_docs = retriever.invoke(question)
-                response = chain.invoke(question)
+                response = answer_question(
+                    question,
+                    source_docs,
+                    mode=mode,
+                    model_id=model_id,
+                    stats=stats,
+                )
                 break
             except Exception as e:
                 last_err = e
@@ -127,7 +143,13 @@ def ask():
         return jsonify({"answer": answer, "sources": sources, "mode": mode})
     except Exception as e:
         traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+        msg = str(e)
+        # Map common rate-limit / exhaustion errors to a clean 429 with a helpful message
+        if any(k in msg.lower() for k in ("429", "resource_exhausted", "rate limit", "quota")):
+            return jsonify({"error": "Too many requests right now. Please wait a minute and try again."}), 429
+        if any(k in msg.lower() for k in ("timeout", "timed out", "apterror", "504", "502")):
+            return jsonify({"error": "The service is temporarily unavailable. Please try again in a moment."}), 503
+        return jsonify({"error": "Something went wrong while looking that up. Please try again."}), 500
 
 @app.route("/stats", methods=["GET"])
 def stats():
@@ -153,4 +175,5 @@ def reset():
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=True)
+    # debug False to avoid reloader loop in prod/test
+    app.run(host="0.0.0.0", port=port, debug=False)

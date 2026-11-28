@@ -1,0 +1,36 @@
+{
+  "label": "vector-60k",
+  "date": "2026-11-28",
+  "repo": "psf/requests",
+  "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+  "embedding_model": "Xenova/all-MiniLM-L6-v2",
+  "embedding_backend": "local ONNX (onnxruntime)",
+  "max_files": 50,
+  "max_chars_per_file": 60000,
+  "chunk_size": 240,
+  "chunk_overlap": 30,
+  "chunk_unit": "tokens",
+  "chunks": 638,
+  "questions": 14,
+  "retriever": "vector",
+  "candidate_k": 20,
+  "metrics": {
+    "recall@1": 0.5714285714285714,
+    "recall@2": 0.7142857142857143,
+    "recall@4": 0.9285714285714286,
+    "recall@6": 1.0,
+    "recall@8": 1.0
+  },
+  "term_metrics": {
+    "term_hit@1": 0.42857142857142855,
+    "term_hit@2": 0.5,
+    "term_hit@4": 0.6428571428571429,
+    "term_hit@6": 0.7857142857142857,
+    "term_hit@8": 0.7857142857142857
+  },
+  "notes": [
+    "Same 60k-per-file corpus as the hybrid run, so chunking/corpus effects are held constant.",
+    "File-level recall@4 is 92.9%, but content-level term_hit@4 is only 64.3%.",
+    "The gap is the reranking target: right file, wrong chunk."
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "label": "hybrid-rrf-60k",
+  "date": "2026-11-28",
+  "repo": "psf/requests",
+  "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+  "embedding_model": "Xenova/all-MiniLM-L6-v2",
+  "embedding_backend": "local ONNX (onnxruntime)",
+  "max_files": 50,
+  "max_chars_per_file": 60000,
+  "chunk_size": 240,
+  "chunk_overlap": 30,
+  "chunk_unit": "tokens",
+  "chunks": 638,
+  "questions": 14,
+  "retriever": "hybrid",
+  "candidate_k": 20,
+  "rrf_k": 60,
+  "metrics": {
+    "recall@1": 0.5714285714285714,
+    "recall@2": 0.8571428571428571,
+    "recall@4": 1.0,
+    "recall@6": 1.0,
+    "recall@8": 1.0
+  },
+  "term_metrics": {
+    "term_hit@1": 0.42857142857142855,
+    "term_hit@2": 0.5714285714285714,
+    "term_hit@4": 0.7142857142857143,
+    "term_hit@6": 0.7142857142857143,
+    "term_hit@8": 0.7142857142857143
+  },
+  "notes": [
+    "BM25 + vector fused with RRF (k=60), 60k-per-file corpus.",
+    "Improves file-level recall@4 from 92.9% (vector-only) to 100%.",
+    "Improves term_hit@4 from 64.3% (vector-only) to 71.4%.",
+    "Remaining misses are content-level: sessions.py (term rank 9), api.py (not in top 8), compat.py (not in top 8), utils.py (term rank 14)."
+  ]
+}
