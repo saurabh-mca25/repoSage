@@ -1,72 +1,85 @@
-# RepoSage — GitHub Repo Intelligence
+# RepoSage
 
-Chat with any public GitHub repo + Insights Dashboard. A compact RAG app whose retrieval pipeline was measured, not assumed.
+Chat with any public GitHub repository, and see simple stats about it.
 
-**Deploy:** Render / HF Spaces — config in `render.yaml`; set `GOOGLE_API_KEY` (embeddings) and `OPENROUTER_API_KEY` (LLM).
-**Stack:** Python, Flask, LangChain, ChromaDB, Gemini Embeddings (`gemini-embedding-2-preview` with fallback), OpenRouter (free chat models), rank-bm25, tiktoken, Bootstrap 5, Chart.js
+RepoSage downloads a repo, splits the code into small pieces, and finds the pieces most relevant to your question. It sends those pieces to an LLM, which answers using only that code and shows its sources.
 
-### Features
-- **Multi-language repo ingest:** Python, JS/TS, Java, Go, Rust, C/C++, Ruby, PHP, shell, HTML/CSS/SQL, and docs/config. Live defaults: 8 files, 10k chars/file, code-first selection, to stay inside free-tier Gemini embedding quota.
-- **Token-aware chunking:** 240 tokens / 30 overlap, split on code boundaries (`class`, `def`, blank line) with `tiktoken`. Chunks stay under the embedding model's context limit instead of being silently truncated.
-- **Hybrid retrieval:** Chroma vector search + in-memory BM25, fused with Reciprocal Rank Fusion (RRF, k=60). Handles both semantic questions and exact identifiers like `HTTPBasicAuth`.
-- **Filename-aware filtering:** if a question names a file (`auth.py`, `src/requests/auth.py`), retrieval filters Chroma and BM25 to that source. Ambiguous or missing matches fall back to unfiltered hybrid search instead of guessing.
-- **Grounded answers:** top-6 chunks, cited sources, 3 chat modes, and an LLM fallback chain. Retrieval runs once per request and the same context is reused across model fallbacks.
-- **Insights Dashboard:** language pie chart, LOC, file table (func/class counts), TF-IDF top keywords.
-- **README Auto-Summary:** 3-bullet LLM summary.
-- **Shareable:** `/?repo=https://github.com/user/repo` + 3 demo repos + export chat.
-- **Deployment-ready:** Flask + Gunicorn, free tier, session-isolated Chroma.
+**Stack:** Python, Flask, LangChain, ChromaDB, Gemini embeddings, OpenRouter (free chat models), rank-bm25, tiktoken, Bootstrap 5, Chart.js
 
-### Local Run
-```bash
-git clone https://github.com/your/repoSage
+## Features
+
+- **Chat with a repo:** ask questions and get answers with cited source files. There are 3 chat modes: Q&A, beginner-friendly code explanation, and doc generation.
+- **Separate storage per session:** each session gets its own Chroma store, so repos don't mix between users.
+- **Insights dashboard:** language pie chart, lines of code, file table (function and class counts), and top keywords (TF-IDF).
+- **README summary:** a 3-bullet summary of the repo's README.
+- **Shareable links:** `/?repo=https://github.com/user/repo`, plus 3 demo repos and chat export.
+
+## How it works
+
+**1. Ingest** (`POST /ingest`)
+1. `src/repo_loader.py` downloads the repo as a zip, skips junk folders, and picks code files first.
+2. `src/chunking.py` splits files into chunks of 240 tokens (30 overlap), preferring to cut at `class`, `def` or blank lines.
+3. `src/vectorstore.py` turns each chunk into an embedding with Gemini and stores it in Chroma.
+
+**2. Ask** (`POST /ask`)
+1. `src/retrieval.py` searches two ways:
+   - **Vector search** (Chroma) finds chunks with similar meaning.
+   - **Keyword search** (BM25) finds exact words such as `HTTPBasicAuth`.
+2. The two ranked lists are merged with Reciprocal Rank Fusion (RRF).
+3. If the question names a file (e.g. `auth.py`), only that file is searched. If the match is unclear, it searches everything.
+4. The top 6 chunks go into a prompt, and the LLM answers. If a model fails, it falls back to the next one.
+
+**3. Stats** (`GET /stats`): `src/stats.py` computes the dashboard numbers.
+
+## Run locally
+
+```
+git clone https://github.com/saurabh-mca25/repoSage
 cd repoSage
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env  # add GOOGLE_API_KEY (embeddings) and OPENROUTER_API_KEY (LLM)
-python app.py  # http://localhost:5000
+cp .env.example .env
+python app.py
 ```
 
-### How It Works
-1. `POST /ingest` → `src/repo_loader.py` downloads the repo zip, filters extensions/ignored dirs, selects code files first, and caps files/chars → `src/chunking.py` splits on code boundaries by token count → `src/vectorstore.py` embeds via Gemini (`gemini-embedding-2-preview`, fallback `gemini-embedding-001`) → Chroma + `chunks.jsonl`.
-2. `POST /ask?mode` → `src/retrieval.py` builds BM25 over the persisted chunks, queries Chroma, fuses both ranked lists with RRF, and applies the filename filter when applicable → top-6 chunks → mode-specific `PromptTemplate` → `ChatOpenAI` (primary + fallbacks) → answer + sources.
-3. `GET /stats` → `src/stats.py` language/LOC/function/class counts + TF-IDF keywords.
+Then open http://localhost:5000. Put these keys in `.env`:
+- `GOOGLE_API_KEY` for embeddings
+- `OPENROUTER_API_KEY` for the chat model
 
-### Retrieval Quality (measured)
+## Limits (on purpose)
 
-I built a small eval harness before changing retrieval, so each step below is a measured delta rather than a guess. Setup: `psf/requests` at commit `3c7baaa`, 50 files, 638 chunks, 14 hand-written questions. Embeddings: local ONNX `Xenova/all-MiniLM-L6-v2` (offline, deterministic, no API quota); retrieval: exact cosine over all chunks + BM25 over the same chunks. Production uses Gemini embeddings, so this isolates retrieval design rather than the hosted model.
+The free tiers have quotas, so the live app only reads **8 files, 10k characters per file**. Large repos are only partly covered. You can raise this with `REPOSAGE_MAX_FILES`, `REPOSAGE_MAX_CHARS_PER_FILE` and `REPOSAGE_MAX_TOTAL_CHARS`, at the cost of more embedding usage.
 
-**Production vs. eval caps (intentionally different):** the live app uses 8 files, 10k chars/file, and code-first file selection (`prioritize=True` in `src/repo_loader.py`; equal scores are broken by file size, then path) so the small cap does not fill with README/config files. The eval uses 50 files, 60k chars/file, and plain `os.walk` order (`prioritize=False`) so its locked corpus stays reproducible and broad enough to include every expected source. Both per-file and total caps are env-overridable (`REPOSAGE_MAX_FILES`, `REPOSAGE_MAX_CHARS_PER_FILE`, `REPOSAGE_MAX_TOTAL_CHARS`); the eval passes its values explicitly.
+## Testing the retrieval
 
-**Metrics**
-- `recall@k` — at least one of the top-k retrieved chunks comes from an expected source file. File-level: "did the right file reach the prompt?"
-- `term_hit@k` — at least one of the top-k chunks contains an expected identifier from that question (case-insensitive substring, e.g. `HTTPBasicAuth`, `class Response`). Chunk-level: catches "right file, wrong chunk." The identifiers are file-specific, so a hit is a strong signal that the right file's content was retrieved. Implementation note: it checks whether the identifier appears in any top-k chunk; it does not require that chunk to come from the expected source file, so it is a content-level signal rather than a formal source-AND-term conjunction.
+Before changing the search, I wrote a small test to check whether each change helped. The test code is in `eval/`.
 
-| Configuration | recall@4 | term_hit@4 | term_hit@6 | |
-|---|---:|---:|---:|---|
-| Char chunks 1500/100, 10k chars/file cap, vector | 12/14 (85.7%) | — | — | baseline |
-| Token chunks 240/30, 10k chars/file cap, vector | 12/14 (85.7%) | — | — | fixed truncation; recall flat |
-| Token chunks 240/30, 10k chars/file cap, hybrid | 13/14 (92.9%) | — | — | BM25 + RRF helps |
-| Token chunks 240/30, 60k chars/file cap, vector | 13/14 (92.9%) | 9/14 (64.3%) | 11/14 (78.6%) | fixed corpus truncation |
-| **Token chunks 240/30, 60k chars/file cap, hybrid** | **14/14** | **10/14 (71.4%)** | 10/14 (71.4%) | **shipped** |
-| + MS MARCO reranker, 20 candidates | 12/14 (85.7%) | 10/14 (71.4%) | 11/14 (78.6%) | not shipped |
-| + Jina reranker, 20 candidates | 11/14 (78.6%) | 9/14 (64.3%) | 12/14 (85.7%) | not shipped |
-| + Jina reranker, 10 candidates | 12/14 (85.7%) | 10/14 (71.4%) | 11/14 (78.6%) | not shipped |
+- **Setup:** the `psf/requests` repo, 14 hand-written questions, and a local embedding model (MiniLM) so it runs offline.
+- **Metric:** `recall@4` asks whether the right file is in the top 4 chunks.
 
-**Read this as a 14-question regression test, not a benchmark.** `14/14` means zero misses on fourteen hand-curated questions for one repository — not universal 100% recall. One question moves the number by 7.1 percentage points. The harness and saved runs are in `eval/`.
+| Change | recall@4 |
+| --- | --- |
+| Vector search only (60k chars/file) | 13/14 |
+| Vector + BM25 (hybrid) | **14/14** (this is what I ship) |
+| Hybrid + a reranker model | 11–12/14 (not shipped) |
 
-**What the ablation showed**
-- Token-aware chunking fixed a real bug (MiniLM reads 256 tokens; 1500-character code chunks overflowed), but recall@4 stayed flat. It was a correctness fix, not a ranking win.
-- The bigger retrieval bug was corpus truncation: `src/requests/models.py` is 41k characters and `class Response` starts at character 24,693, so the old 10k-per-file cap never ingested it. The eval raises the cap to 60k and fixed that miss. Production keeps the 10k default for Gemini quota; set `REPOSAGE_MAX_CHARS_PER_FILE=60000` to opt into the larger cap at a higher embedding cost.
-- Hybrid BM25 + RRF was the only change that moved file-level recall@4 to 14/14. BM25 handles exact identifiers; vectors handle paraphrase. It also improved `term_hit@4` (9/14 → 10/14), while `term_hit@6` dipped from 11/14 to 10/14 — another reminder that different cutoffs measure different things.
-- The rerankers are general web-passage models, not code models. At 20 candidates they pushed correct code chunks out of the top 4 (MS MARCO 12/14, Jina 11/14). Jina improved `term_hit@6` to 12/14, so this is a size-of-k tradeoff, not "reranking doesn't work": it finds more answer-bearing text at k=6 while losing top-4 file precision. For a 512MB deployment, adding an 80–150MB ONNX model plus CPU reranking latency wasn't justified; the hybrid retriever already puts the right file in the top 4 in 14/14 cases. On a 1GB+ target with latency headroom, it is worth re-testing.
-- The eval does **not** measure answer faithfulness or the production Gemini embedding model. It measures whether the right source material reaches the prompt — the precondition for a grounded answer.
+What I learned:
+- **Big files were being cut off.** The 10k cap meant `class Response` in `models.py` was never read. Raising the cap in the test fixed that miss.
+- **Hybrid search helped most.** Vectors handle meaning, BM25 handles exact names.
+- **Token-based chunks fixed a bug but didn't change recall.** Long chunks were being silently cut off by the embedding model.
+- **Rerankers didn't help here.** They also need 80–150MB more memory, which doesn't fit a 512MB host.
 
-### Resume Bullets
-> - Built RepoSage, a Flask/LangChain RAG app over public GitHub repos with repo analytics (LOC/language/TF-IDF), 3 chat modes, cited answers, and session-isolated Chroma; deployed with Gunicorn.
-> - Added token-aware chunking, hybrid BM25 + vector retrieval (RRF), and filename metadata filtering; built a recall@k / term_hit@k eval harness and used it to reject a cross-encoder reranker that hurt top-4 recall on a 512MB target.
+**This is a small regression test, not a benchmark.** It uses 14 questions on one repo, so one question is about 7 points. The test also uses different settings than the live app, and it does not check answer quality.
 
-### Future Work
-- AST-aware chunking (tree-sitter) to keep function/class boundaries intact
-- Query rewriting for multi-hop questions
-- Private-repo OAuth and persistent multi-user storage (Qdrant/Postgres)
-- A larger eval set across languages and repositories
+## Future work
+
+- Split code by functions and classes using a parser (tree-sitter)
+- Handle questions that need several steps
+- Private repos and saved indexes for many users
+- A bigger test across more repos and languages
+
+## Resume Bullets
+
+- Built an end-to-end RAG system over public GitHub repos (Flask, LangChain, ChromaDB, Gemini embeddings) with token-aware chunking, file-name-aware filtering and cited answers.
+- Implemented hybrid retrieval (vector search + BM25 fused with Reciprocal Rank Fusion). In a 14-question eval harness I wrote, recall@4 rose from 12/14 to 14/14 after adding it and fixing a per-file cap that was cutting off key code.
+- Added a repo analytics dashboard (LOC, language breakdown, TF-IDF keywords) and three LLM chat modes (Q&A, beginner-friendly code explanation, doc generation) with OpenRouter model fallbacks.
